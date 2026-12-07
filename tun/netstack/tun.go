@@ -125,6 +125,7 @@ func (tun *netTun) Read(buf [][]byte, sizes []int, offset int) (int, error) {
 	if !ok {
 		return 0, os.ErrClosed
 	}
+	defer view.Release()
 
 	n, err := view.Read(buf[0][offset:])
 	if err != nil {
@@ -142,13 +143,18 @@ func (tun *netTun) Write(buf [][]byte, offset int) (int, error) {
 		}
 
 		pkb := stack.NewPacketBuffer(stack.PacketBufferOptions{Payload: buffer.MakeWithData(packet)})
+		var err error
 		switch packet[0] >> 4 {
 		case 4:
 			tun.ep.InjectInbound(header.IPv4ProtocolNumber, pkb)
 		case 6:
 			tun.ep.InjectInbound(header.IPv6ProtocolNumber, pkb)
 		default:
-			return 0, syscall.EAFNOSUPPORT
+			err = syscall.EAFNOSUPPORT
+		}
+		pkb.DecRef()
+		if err != nil {
+			return 0, err
 		}
 	}
 	return len(buf), nil
