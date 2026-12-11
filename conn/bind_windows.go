@@ -393,6 +393,14 @@ retry:
 			return 0, nil, io.ErrNoProgress
 		}
 	}
+	var n int
+	var ep WinRingEndpoint
+	if results[0].Status == 0 {
+		// Copy before rearming the slot, which RIO may overwrite immediately.
+		packet := (*ringPacket)(unsafe.Pointer(uintptr(results[0].RequestContext)))
+		ep = packet.addr
+		n = copy(buf, packet.data[:results[0].BytesTransferred])
+	}
 	bind.rx.Return(1)
 	err = bind.InsertReceiveRequest()
 	if err != nil {
@@ -410,9 +418,6 @@ retry:
 	if results[0].Status != 0 {
 		return 0, nil, windows.Errno(results[0].Status)
 	}
-	packet := (*ringPacket)(unsafe.Pointer(uintptr(results[0].RequestContext)))
-	ep := packet.addr
-	n := copy(buf, packet.data[:results[0].BytesTransferred])
 	return n, &ep, nil
 }
 
